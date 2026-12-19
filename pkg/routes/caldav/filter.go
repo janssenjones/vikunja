@@ -22,8 +22,6 @@ import (
 	"strings"
 	"time"
 
-	caldavpkg "code.vikunja.io/api/pkg/caldav"
-
 	ics "github.com/arran4/golang-ical"
 )
 
@@ -294,7 +292,7 @@ func (f calendarFilter) matches(r *taskResource) bool {
 }
 
 func (f todoFilter) matches(q *queryCandidate) bool {
-	if f.timeRange != nil && !caldavpkg.TaskDates(q.resource.task).Overlaps(f.timeRange.start, f.timeRange.end) {
+	if f.timeRange != nil && !q.resource.view.Dates(q.resource.task).Overlaps(f.timeRange.start, f.timeRange.end) {
 		return false
 	}
 	if len(f.props) == 0 {

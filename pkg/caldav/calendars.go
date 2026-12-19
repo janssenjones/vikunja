@@ -152,7 +152,7 @@ func describeUpdated(s *xorm.Session, cal Calendar, a web.Auth, tasksUpdated tim
 	return &CalendarInfo{
 		Calendar: cal,
 		Owner:    owner,
-		ETag:     CalendarETag(cal.Project(), tasksUpdated),
+		ETag:     servedCalendarETag(cal, tasksUpdated),
 	}, nil
 }
 

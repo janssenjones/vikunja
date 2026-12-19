@@ -277,6 +277,12 @@ type ParsedTodo struct {
 	*models.Task
 	// Owned properties whose value the parser cannot read; a PUT keeps them.
 	unreadable unreadableProperties
+	// Date properties and alarms the VTODO carries at all.
+	present presentProperties
+}
+
+type presentProperties struct {
+	due, start, end, alarms bool
 }
 
 type unreadableProperties struct {
@@ -523,7 +529,22 @@ func ParseTaskFromVTODO(content string, loc *time.Location) (todo *ParsedTodo, e
 			end:   unreadableDate(dtEndProp, hasDTEnd, endDate) || (!hasDTEnd && hasDuration && endDate.IsZero()),
 			color: color != "" && hexColor == "",
 		},
+		present: presentProperties{
+			due:    hasDue,
+			start:  hasDTStart,
+			end:    hasDTEnd || hasDuration,
+			alarms: hasAlarm(vTodo),
+		},
 	}, nil
+}
+
+func hasAlarm(vTodo *ics.VTodo) bool {
+	for _, c := range vTodo.SubComponents() {
+		if _, isAlarm := c.(*ics.VAlarm); isAlarm {
+			return true
+		}
+	}
+	return false
 }
 
 func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task, loc *time.Location) *models.Task {

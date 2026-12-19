@@ -36,7 +36,7 @@ func answerSyncCollection(ctx propContext, u *user.User, calendar caldavpkg.Cale
 		responses: make([]msResponse, 0, len(changes.Changed)+len(changes.Deleted)),
 	}
 	props := syncProps(req.props)
-	for _, resource := range memberResources(projectID, changes.Calendar.Owner, changes.Changed, caldavpkg.ViewFor(u)) {
+	for _, resource := range memberResources(projectID, changes.Calendar.Owner, changes.Changed, caldavpkg.ViewFor(calendar, u)) {
 		ms.responses = append(ms.responses, resource.dav().answer(ctx, props))
 	}
 	for _, task := range changes.Deleted {

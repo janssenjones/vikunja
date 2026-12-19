@@ -54,7 +54,7 @@ func getCollection(c *echo.Context, u *user.User, t collectionTarget) error {
 	// RFC 5545 §3.6 requires a VCALENDAR to hold a component.
 	var body string
 	if len(tasks) > 0 {
-		body = caldavpkg.RenderCalendar(project, tasks, caldavpkg.ViewFor(u))
+		body = caldavpkg.RenderCalendar(project, tasks, caldavpkg.ViewFor(calendar, u))
 	}
 	return c.Blob(http.StatusOK, contentTypeCollection, []byte(body))
 }
@@ -64,7 +64,7 @@ func getTask(c *echo.Context, u *user.User, t taskTarget) error {
 	if err != nil {
 		return err
 	}
-	view := caldavpkg.ViewFor(u)
+	view := caldavpkg.ViewFor(t.collection.calendar, u)
 	return writeCalendar(c, contentTypeTask, caldavpkg.TaskETag(task, view), task.Updated, caldavpkg.RenderTask(task, view))
 }
 

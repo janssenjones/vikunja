@@ -27,7 +27,10 @@ import (
 // A PUT replaces what the renderer writes, absent fields included; RRULE is never parsed, so recurrence stays server-owned.
 // A task needs a title, so an absent SUMMARY keeps the stored one, as on main.
 // An end the renderer couldn't express as DURATION is kept unless the client sends one.
-func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo) {
+// An undated copy was rendered without dates and alarms, so writing it back keeps the stored
+// ones and takes only those the client adds.
+func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo, v View) {
+	before := *stored
 	endRendered := TaskDates(stored).Duration() > 0
 	if parsed.Title != "" {
 		stored.Title = parsed.Title
@@ -48,6 +51,24 @@ func replaceOwnedFields(stored *models.Task, parsed *ParsedTodo) {
 		stored.HexColor = parsed.HexColor
 	}
 	stored.Reminders = parsed.Reminders
+	if v.Undated {
+		keepUndated(stored, before, parsed)
+	}
+}
+
+func keepUndated(stored *models.Task, before models.Task, parsed *ParsedTodo) {
+	if !parsed.present.due {
+		stored.DueDate = before.DueDate
+	}
+	if !parsed.present.start {
+		stored.StartDate = before.StartDate
+	}
+	if !parsed.present.end {
+		stored.EndDate = before.EndDate
+	}
+	if !parsed.present.alarms {
+		stored.Reminders = before.Reminders
+	}
 }
 
 // CHILD lines only mirror the children's PARENT lines, which clients often send alone, so subtasks are replaced only when named.

@@ -18,6 +18,7 @@ package caldav
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"code.vikunja.io/api/pkg/config"
@@ -33,11 +34,59 @@ import (
 type View struct {
 	// TimeZone is the zone DTSTART and DUE are written in and floating times are read in.
 	TimeZone *time.Location
+	// Undated tasks go out without dates, repeats and alarms (service.caldavundatedfiltercopies).
+	Undated bool
 }
 
-// ViewFor is the View of the user behind a.
-func ViewFor(a web.Auth) View {
-	return View{TimeZone: TimeZoneOf(a)}
+// ViewFor is how cal looks to the user behind a.
+func ViewFor(cal Calendar, a web.Auth) View {
+	return View{
+		TimeZone: TimeZoneOf(a),
+		Undated:  servesUndatedCopies(cal),
+	}
+}
+
+// servesUndatedCopies is true for a saved filter or Favorites when the setting is on. Their
+// tasks also live in their real project's calendar, and clients that merge all calendars into
+// one view (iOS Reminders' Today and Scheduled) would show each task once per calendar and fire
+// every copy's alarms. Only the real project's copy carries dates and alarms then.
+func servesUndatedCopies(cal Calendar) bool {
+	_, isProject := cal.(*projectCalendar)
+	return !isProject && config.ServiceCaldavUndatedFilterCopies.GetBool()
+}
+
+// shown is the task as the View renders it.
+func (v View) shown(t *models.Task) *models.Task {
+	if !v.Undated {
+		return t
+	}
+	c := *t
+	c.DueDate = time.Time{}
+	c.StartDate = time.Time{}
+	c.EndDate = time.Time{}
+	c.RepeatAfter = 0
+	c.RepeatMode = models.TaskRepeatModeDefault
+	c.Reminders = nil
+	return &c
+}
+
+// Dates are the task's dates as the View renders them, for the time-range filter.
+func (v View) Dates(t *models.Task) TodoDates {
+	return TaskDates(v.shown(t))
+}
+
+// undatedETagSuffix moves the ctag of an undated calendar when the setting is switched,
+// so clients download its tasks again. Only saved filters and Favorites are undated, and
+// they track no deletions, so their sync tokens are refused whether this parses or not.
+const undatedETagSuffix = "-undated"
+
+// servedCalendarETag is CalendarETag as cal is served.
+func servedCalendarETag(cal Calendar, tasksUpdated time.Time) string {
+	etag := CalendarETag(cal.Project(), tasksUpdated)
+	if !servesUndatedCopies(cal) {
+		return etag
+	}
+	return strings.TrimSuffix(etag, `"`) + undatedETagSuffix + `"`
 }
 
 // TimeZoneOf is the user's time zone setting, else the service time zone, as for reminder notifications.
@@ -79,7 +128,7 @@ func RenderTask(t *models.Task, v View) string {
 func RenderCalendar(p *models.Project, tasks []*models.Task, v View) string {
 	withComments := make([]*models.TaskWithComments, 0, len(tasks))
 	for _, t := range tasks {
-		withComments = append(withComments, &models.TaskWithComments{Task: *t})
+		withComments = append(withComments, &models.TaskWithComments{Task: *v.shown(t)})
 	}
 	return GetCaldavTodosForTasks(&models.ProjectWithTasksAndBuckets{Project: *p}, withComments, v.TimeZone)
 }
