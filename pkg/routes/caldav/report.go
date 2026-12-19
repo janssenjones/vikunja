@@ -236,7 +236,7 @@ func answerMultiget(ctx propContext, u *user.User, calendar caldavpkg.Calendar, 
 		if err != nil {
 			return multistatus{}, err
 		}
-		for _, r := range memberResources(projectID, owner, tasks) {
+		for _, r := range memberResources(projectID, owner, tasks, caldavpkg.ViewFor(u)) {
 			byUID[r.task.UID] = r
 		}
 	}
@@ -277,7 +277,7 @@ func answerCalendarQuery(ctx propContext, u *user.User, calendar caldavpkg.Calen
 	}
 
 	var responses []msResponse
-	for _, resource := range memberResources(calendar.Project().ID, owner, tasks) {
+	for _, resource := range memberResources(calendar.Project().ID, owner, tasks, caldavpkg.ViewFor(u)) {
 		if req.filter.matches(resource) {
 			responses = append(responses, resource.dav().answer(ctx, req.props))
 		}

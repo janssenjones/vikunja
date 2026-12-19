@@ -18,6 +18,7 @@ package caldav
 
 import (
 	"testing"
+	"time"
 
 	"code.vikunja.io/api/pkg/models"
 
@@ -28,7 +29,7 @@ import (
 func TestParseTaskFromVTODOUnreadableProperties(t *testing.T) {
 	parse := func(t *testing.T, lines string) unreadableProperties {
 		t.Helper()
-		todo, err := ParseTaskFromVTODO("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VTODO\r\nUID:uid\r\nSUMMARY:Title\r\n" + lines + "END:VTODO\r\nEND:VCALENDAR\r\n")
+		todo, err := ParseTaskFromVTODO("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VTODO\r\nUID:uid\r\nSUMMARY:Title\r\n"+lines+"END:VTODO\r\nEND:VCALENDAR\r\n", time.UTC)
 		require.NoError(t, err)
 		return todo.unreadable
 	}

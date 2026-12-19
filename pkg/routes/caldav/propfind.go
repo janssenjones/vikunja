@@ -269,7 +269,7 @@ func propfindCollection(c *echo.Context, u *user.User, t collectionTarget) error
 		if err != nil {
 			return err
 		}
-		for _, r := range memberResources(t.calendar.Project().ID, info.Owner, tasks) {
+		for _, r := range memberResources(t.calendar.Project().ID, info.Owner, tasks, caldavpkg.ViewFor(u)) {
 			resources = append(resources, r.dav())
 		}
 	}
@@ -361,5 +361,6 @@ func objectResource(u *user.User, t taskTarget) (*taskResource, error) {
 		href:  taskURL(calendar.Project().ID, task),
 		task:  task,
 		owner: owner,
+		view:  caldavpkg.ViewFor(u),
 	}, nil
 }

@@ -56,7 +56,7 @@ func readTodo(c *echo.Context, u *user.User, t target) (*caldavpkg.ParsedTodo, e
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := caldavpkg.ParseTaskFromVTODO(string(body))
+	parsed, err := caldavpkg.ParseTaskFromVTODO(string(body), caldavpkg.TimeZoneOf(u))
 	if err != nil {
 		// RFC 4791 §5.3.2.1: a body that is no storable VTODO is a 403, unless it broke a size limit (first error wins).
 		return nil, fmt.Errorf("%w: %w", err, errForbidden)

@@ -163,6 +163,8 @@ type Config struct {
 	Name   string
 	ProdID string
 	Color  string
+	// TimeZone is the zone DTSTART and DUE are written in; nil means UTC.
+	TimeZone *time.Location
 }
 
 // AppleColor returns #RRGGBBFF, or "". Non-hex chars are dropped so a crafted
@@ -249,6 +251,10 @@ X-PUBLISHED-TTL:PT4H
 X-WR-CALNAME:` + escapeICalText(config.Name) + `
 PRODID:-//` + config.ProdID + `//EN` + getCaldavColor(config.Color))
 
+	zone := newCalendarZone(config.TimeZone)
+	// The VTIMEZONE goes here once the todos have shown which zone periods they use.
+	headerEnd := b.Len()
+
 	for _, t := range todos {
 		if t.UID == "" {
 			t.UID = makeCalDavTimeFromTimeStamp(t.Timestamp) + utils.Sha256(t.Summary)
@@ -261,9 +267,11 @@ DTSTAMP:` + makeCalDavTimeFromTimeStamp(t.Timestamp) + `
 SUMMARY:` + escapeICalText(t.Summary) + getCaldavColor(t.Color))
 
 		dates := todoDates(t)
+		// A DATE DTSTART would need its DURATION in whole days, so a task with one stays timed.
+		allDay := dates.Duration() == 0 && zone.isAllDay(dates.Start, dates.Due)
 		if !dates.Start.IsZero() {
 			b.WriteString(`
-DTSTART:` + makeCalDavTimeFromTimeStamp(dates.Start))
+` + zone.dateProperty("DTSTART", dates.Start, allDay))
 		}
 		if duration := dates.Duration(); duration > 0 {
 			b.WriteString(`
@@ -301,7 +309,7 @@ ORGANIZER;CN=:` + escapeICalText(t.Organizer.Username))
 
 		if !dates.Due.IsZero() {
 			b.WriteString(`
-DUE:` + makeCalDavTimeFromTimeStamp(dates.Due))
+` + zone.dateProperty("DUE", dates.Due, allDay))
 		}
 
 		if !dates.Created.IsZero() {
@@ -317,7 +325,7 @@ PRIORITY:` + strconv.Itoa(mapPriorityToCaldav(t.Priority)))
 		if dates.Repeats {
 			if t.RepeatMode == models.TaskRepeatModeMonth {
 				b.WriteString(`
-RRULE:FREQ=MONTHLY;BYMONTHDAY=` + t.DueDate.Format("02")) // Day of the month
+RRULE:FREQ=MONTHLY;BYMONTHDAY=` + t.DueDate.In(zone.loc).Format("02")) // Day of the month
 			} else {
 				freq, interval := getRruleFromInterval(t.RepeatAfter)
 				b.WriteString(`
@@ -345,7 +353,8 @@ END:VTODO`)
 	b.WriteString(`
 END:VCALENDAR`) // Need a line break
 
-	return b.String()
+	out := b.String()
+	return out[:headerEnd] + zone.vtimezone() + out[headerEnd:]
 }
 
 func writeAlarms(b *strings.Builder, alarms []Alarm, taskDescription string) {

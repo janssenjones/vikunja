@@ -187,7 +187,8 @@ func init() {
 	}
 }
 
-func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectTasks []*models.TaskWithComments) string {
+// GetCaldavTodosForTasks writes the tasks' dates in loc, the zone of the user reading them; nil is UTC.
+func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectTasks []*models.TaskWithComments, loc *time.Location) string {
 
 	// Make caldav todos from Vikunja todos
 	var caldavtodos []*Todo
@@ -196,8 +197,9 @@ func GetCaldavTodosForTasks(project *models.ProjectWithTasksAndBuckets, projectT
 	}
 
 	caldavConfig := &Config{
-		Name:   project.Title,
-		ProdID: "Vikunja Todo App",
+		Name:     project.Title,
+		ProdID:   "Vikunja Todo App",
+		TimeZone: loc,
 	}
 
 	return ParseTodos(caldavConfig, caldavtodos)
@@ -309,10 +311,11 @@ func splitTextList(s string) []string {
 	return append(parts, s[start:])
 }
 
-// ParseTaskFromVTODO reads the first VTODO of a VCALENDAR.
+// ParseTaskFromVTODO reads the first VTODO of a VCALENDAR, reading floating and
+// date-only values in loc, the zone of the user writing it.
 //
 //nolint:gocyclo // over the gocyclo threshold; not split yet
-func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
+func ParseTaskFromVTODO(content string, loc *time.Location) (todo *ParsedTodo, err error) {
 	if err = CheckVCalendarLimits(content); err != nil {
 		return nil, err
 	}
@@ -430,10 +433,10 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	}
 
 	dtStartProp, hasDTStart := task["DTSTART"]
-	startDate := caldavTimeToTimestamp(dtStartProp)
+	startDate := caldavTimeToTimestamp(dtStartProp, loc)
 
 	dueProp, hasDue := task["DUE"]
-	dueDate := caldavTimeToTimestamp(dueProp)
+	dueDate := caldavTimeToTimestamp(dueProp, loc)
 
 	// time.ParseDuration can't read RFC 5545 durations like PT120H0M0S, hence ParseISO8601Duration.
 	dtEndProp, hasDTEnd := task["DTEND"]
@@ -441,7 +444,7 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	var endDate time.Time
 	switch {
 	case hasDTEnd:
-		endDate = caldavTimeToTimestamp(dtEndProp)
+		endDate = caldavTimeToTimestamp(dtEndProp, loc)
 	case hasDuration && hasDTStart && !startDate.IsZero():
 		if d := utils.ParseISO8601Duration(task["DURATION"].Value); d > 0 {
 			endDate = startDate.Add(d)
@@ -457,10 +460,10 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 		Priority:    priority,
 		Labels:      labels,
 		DueDate:     dueDate,
-		Updated:     caldavTimeToTimestamp(task["DTSTAMP"]),
+		Updated:     caldavTimeToTimestamp(task["DTSTAMP"], loc),
 		StartDate:   startDate,
 		EndDate:     endDate,
-		DoneAt:      caldavTimeToTimestamp(task["COMPLETED"]),
+		DoneAt:      caldavTimeToTimestamp(task["COMPLETED"], loc),
 		HexColor:    hexColor,
 	}
 
@@ -508,7 +511,7 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 
 	for _, vAlarm := range vTodo.SubComponents() {
 		if vAlarm, ok := vAlarm.(*ics.VAlarm); ok {
-			vTask = parseVAlarm(vAlarm, vTask)
+			vTask = parseVAlarm(vAlarm, vTask, loc)
 		}
 	}
 
@@ -523,7 +526,7 @@ func ParseTaskFromVTODO(content string) (todo *ParsedTodo, err error) {
 	}, nil
 }
 
-func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task) *models.Task {
+func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task, loc *time.Location) *models.Task {
 	for _, property := range vAlarm.UnknownPropertiesIANAProperties() {
 		if property.IANAToken != "TRIGGER" {
 			continue
@@ -532,7 +535,7 @@ func parseVAlarm(vAlarm *ics.VAlarm, vTask *models.Task) *models.Task {
 		if contains(property.ICalParameters["VALUE"], "DATE-TIME") {
 			// Example: TRIGGER;VALUE=DATE-TIME:20181201T011210Z
 			vTask.Reminders = append(vTask.Reminders, &models.TaskReminder{
-				Reminder: caldavTimeToTimestamp(property),
+				Reminder: caldavTimeToTimestamp(property, loc),
 			})
 			continue
 		}
@@ -571,14 +574,17 @@ func contains(array []string, str string) bool {
 }
 
 // https://tools.ietf.org/html/rfc5545#section-3.3.5
-func caldavTimeToTimestamp(ianaProperty ics.IANAProperty) time.Time {
+// Floating and date-only values are read in loc; nil is the service time zone.
+func caldavTimeToTimestamp(ianaProperty ics.IANAProperty, loc *time.Location) time.Time {
 	tstring := ianaProperty.Value
 	if tstring == "" {
 		return time.Time{}
 	}
 
 	format := DateFormat
-	loc := config.GetTimeZone()
+	if loc == nil {
+		loc = config.GetTimeZone()
+	}
 
 	// A trailing Z is UTC per RFC 5545 and cannot be combined with a TZID.
 	isUTC := strings.HasSuffix(tstring, "Z")

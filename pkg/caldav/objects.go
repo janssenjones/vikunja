@@ -197,11 +197,11 @@ type PutResult struct {
 	ETag string
 }
 
-func etagAfterPut(task *models.Task, relationsChanged bool) string {
+func etagAfterPut(task *models.Task, relationsChanged bool, v View) string {
 	if relationsChanged {
 		return ""
 	}
-	return TaskETag(task)
+	return TaskETag(task, v)
 }
 
 // PutObject stores parsed as uid, the object's name in the request URL.
@@ -253,7 +253,7 @@ func put(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, cond
 	if err := handler.DoUpdate(ctx, updated, a); err != nil {
 		return PutResult{}, err
 	}
-	return PutResult{ETag: etagAfterPut(updated.Task, updated.relationsChanged)}, nil
+	return PutResult{ETag: etagAfterPut(updated.Task, updated.relationsChanged, ViewFor(a))}, nil
 }
 
 // CanCreate refuses a UID the auth can already read, wherever it lives.
@@ -267,7 +267,7 @@ func create(ctx context.Context, cal Calendar, a web.Auth, parsed *ParsedTodo, c
 	}
 	return PutResult{
 		Created: true,
-		ETag:    etagAfterPut(created.Task, created.relationsChanged),
+		ETag:    etagAfterPut(created.Task, created.relationsChanged, ViewFor(a)),
 	}, nil
 }
 
@@ -355,7 +355,7 @@ func (o *objectUpdate) CanUpdate(s *xorm.Session, a web.Auth) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if !o.cond.allowChange(TaskETag(stored)) {
+	if !o.cond.allowChange(TaskETag(stored, ViewFor(a))) {
 		return false, ErrPreconditionFailed
 	}
 	o.Task = stored
@@ -393,7 +393,7 @@ func (o *objectDelete) CanDelete(s *xorm.Session, a web.Auth) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if !o.cond.allowChange(TaskETag(stored)) {
+	if !o.cond.allowChange(TaskETag(stored, ViewFor(a))) {
 		return false, ErrPreconditionFailed
 	}
 	o.Task = stored

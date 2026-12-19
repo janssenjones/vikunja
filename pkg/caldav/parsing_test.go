@@ -904,7 +904,7 @@ END:VCALENDAR`,
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ParseTaskFromVTODO(tt.args.content)
+			got, err := ParseTaskFromVTODO(tt.args.content, config.GetTimeZone())
 			if (err != nil) != tt.wantErr {
 				t.Errorf("ParseTaskFromVTODO() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -1172,7 +1172,7 @@ END:VCALENDAR`,
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := GetCaldavTodosForTasks(tt.args.list, tt.args.tasks)
+			got := GetCaldavTodosForTasks(tt.args.list, tt.args.tasks, config.GetTimeZone())
 			if diff, equal := messagediff.PrettyDiff(got, tt.wantCaldav); !equal {
 				t.Errorf("GetCaldavTodosForTasks() gotVTask = %v, want %v, diff = %s", got, tt.wantCaldav, diff)
 			}
@@ -1184,7 +1184,7 @@ func TestCaldavTimeToTimestamp_NoTZID(t *testing.T) {
 	config.InitDefaultConfig()
 	prop := ics.IANAProperty{BaseProperty: ics.BaseProperty{Value: "20181201T011204", ICalParameters: map[string][]string{}}}
 
-	got := caldavTimeToTimestamp(prop)
+	got := caldavTimeToTimestamp(prop, config.GetTimeZone())
 	want := time.Date(2018, 12, 1, 1, 12, 4, 0, config.GetTimeZone())
 
 	if !got.Equal(want) || got.Location().String() != config.GetTimeZone().String() {
@@ -1239,7 +1239,7 @@ func TestCaldavTimeToTimestamp_NonUTCServerTimezone(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			prop := ics.IANAProperty{BaseProperty: ics.BaseProperty{Value: tt.value, ICalParameters: tt.params}}
-			got := caldavTimeToTimestamp(prop)
+			got := caldavTimeToTimestamp(prop, config.GetTimeZone())
 			if !got.Equal(tt.want) || got.Location().String() != "Europe/Berlin" {
 				t.Fatalf("caldavTimeToTimestamp() = %v, want %v", got, tt.want)
 			}
@@ -1266,7 +1266,7 @@ ACTION:DISPLAY
 DESCRIPTION:Test
 END:VALARM
 END:VTODO
-END:VCALENDAR`)
+END:VCALENDAR`, config.GetTimeZone())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1292,9 +1292,9 @@ func TestParseTaskFromVTODORefusesAnUnqueryableUID(t *testing.T) {
 	}
 	for name, uidLines := range tests {
 		t.Run(name, func(t *testing.T) {
-			_, err := ParseTaskFromVTODO("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VTODO\r\n" +
-				uidLines +
-				"SUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n")
+			_, err := ParseTaskFromVTODO("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VTODO\r\n"+
+				uidLines+
+				"SUMMARY:Task\r\nEND:VTODO\r\nEND:VCALENDAR\r\n", time.UTC)
 			assert.ErrorIs(t, err, errUnqueryableUID)
 		})
 	}
@@ -1313,8 +1313,8 @@ func TestTaskETagIgnoresRelationMapOrder(t *testing.T) {
 		},
 	}
 
-	want := TaskETag(task)
+	want := TaskETag(task, View{})
 	for range 50 {
-		require.Equal(t, want, TaskETag(task))
+		require.Equal(t, want, TaskETag(task, View{}))
 	}
 }

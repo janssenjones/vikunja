@@ -340,12 +340,14 @@ type taskResource struct {
 	href  string
 	task  *models.Task
 	owner *user.User
+	// How the requesting user sees the task; its ETag depends on it.
+	view caldavpkg.View
 	// Rendering costs as much as a GET, so it happens at most once per resource.
 	rendered *string
 }
 
 // memberResources answers each href once: tasks.uid is not unique. Like GET, the lowest task ID wins.
-func memberResources(projectID int64, owner *user.User, tasks []*models.Task) []*taskResource {
+func memberResources(projectID int64, owner *user.User, tasks []*models.Task, view caldavpkg.View) []*taskResource {
 	resources := make([]*taskResource, 0, len(tasks))
 	byHref := make(map[string]*taskResource, len(tasks))
 	for _, task := range tasks {
@@ -360,6 +362,7 @@ func memberResources(projectID int64, owner *user.User, tasks []*models.Task) []
 			href:  href,
 			task:  task,
 			owner: owner,
+			view:  view,
 		}
 		byHref[href] = r
 		resources = append(resources, r)
@@ -369,7 +372,7 @@ func memberResources(projectID int64, owner *user.User, tasks []*models.Task) []
 
 func (r *taskResource) content() string {
 	if r.rendered == nil {
-		content := caldavpkg.RenderTask(r.task)
+		content := caldavpkg.RenderTask(r.task, r.view)
 		r.rendered = &content
 	}
 	return *r.rendered
@@ -381,7 +384,7 @@ type contentLength struct{ r *taskResource }
 func (v contentLength) writeValue(w *xmlWriter) { w.text(strconv.Itoa(len(v.r.content()))) }
 
 func (r *taskResource) dav() davResource {
-	etag := textValue(caldavpkg.TaskETag(r.task))
+	etag := textValue(caldavpkg.TaskETag(r.task, r.view))
 	return davResource{
 		href: r.href,
 		props: []propDef{
